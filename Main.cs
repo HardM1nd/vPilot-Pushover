@@ -131,6 +131,8 @@ namespace vPilot_Pushover {
 
         private IBroker _vPilot;
         private INotifier _notifier;
+        private Drivers.Telegram _telegram;
+        private TelegramConnectionController _telegramConnection;
         private Acars _acars;
         private PluginSettings _settings;
         private bool _settingsLoaded;
@@ -162,6 +164,11 @@ namespace vPilot_Pushover {
                 ReportLoadFailure($"{_settings.Driver} configuration is invalid. Check your vPilot-Pushover.ini");
                 return;
             }
+            _telegram = _notifier as Drivers.Telegram;
+            if (_telegram != null) {
+                _telegramConnection = new TelegramConnectionController(_vPilot, _telegram, _uiContext);
+                _telegram.SetConnectionMessageHandler(_telegramConnection.HandleMessage);
+            }
 
             SendDebug($"Driver set to {char.ToUpper(_settings.Driver[0]) + _settings.Driver.Substring(1)}");
 
@@ -171,6 +178,10 @@ namespace vPilot_Pushover {
             if (_settings.PrivateEnabled) _vPilot.PrivateMessageReceived += OnPrivateMessageReceived;
             if (_settings.RadioEnabled) _vPilot.RadioMessageReceived += OnRadioMessageReceived;
             if (_settings.SelcalEnabled) _vPilot.SelcalAlertReceived += OnSelcalAlertReceived;
+            if (_telegram != null) {
+                _telegram.StartReceivingMessages(OnTelegramPrivateMessageReceived);
+                _telegramConnection.Start();
+            }
 
             // Enable ACARS if Hoppie is enabled
             if (_settings.HoppieEnabled) {
@@ -218,6 +229,7 @@ namespace vPilot_Pushover {
 
         private void OnNetworkConnected(object sender, NetworkConnectedEventArgs e) {
             ConnectedCallsign = e.Callsign;
+            _telegramConnection?.OnNetworkConnected(e);
 
             if (_settings.HoppieEnabled) {
                 _acars.Start();
@@ -226,6 +238,7 @@ namespace vPilot_Pushover {
 
         private void OnNetworkDisconnected(object sender, EventArgs e) {
             ConnectedCallsign = null;
+            _telegramConnection?.OnNetworkDisconnected();
 
             if (_settings.HoppieEnabled) {
                 _acars.Stop();
@@ -237,7 +250,33 @@ namespace vPilot_Pushover {
         }
 
         private void OnPrivateMessageReceived(object sender, PrivateMessageReceivedEventArgs e) {
+            if (_telegram != null) {
+                _ = _telegram.SendPrivateMessageNotificationAsync(e.Message, e.From, _settings.PrivatePriority);
+                return;
+            }
+
             _ = _notifier.SendMessageAsync(e.Message, e.From, _settings.PrivatePriority, "private message (RelayPrivate)");
+        }
+
+        private void OnTelegramPrivateMessageReceived(string callsign, string message) {
+            Action sendMessage = () => {
+                if (string.IsNullOrWhiteSpace(ConnectedCallsign)) {
+                    SendDebug($"[Telegram] Ignored private message for {callsign}: not connected to the network.");
+                    return;
+                }
+
+                try {
+                    _vPilot.SendPrivateMessage(callsign, message);
+                } catch (Exception ex) {
+                    SendDebug($"[Telegram] Failed sending private message to {callsign}: {ex.GetBaseException().Message}");
+                }
+            };
+
+            if (_uiContext != null) {
+                _uiContext.Post(_ => sendMessage(), null);
+            } else {
+                sendMessage();
+            }
         }
 
         private void OnRadioMessageReceived(object sender, RadioMessageReceivedEventArgs e) {

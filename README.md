@@ -67,6 +67,16 @@ You can only use **one** notifier at a time. Expand the one you set as `Driver` 
 
 **Priority:** Not used, Telegram ignores the `Priority` settings.
 
+When Telegram is the active driver, you can reply to a Telegram notification for a **private vPilot message** to send a private reply to its sender. Replies to radio or other notifications are ignored. You can also send a private message directly with `.chat <callsign> <message>`, for example `.chat ABC123 Hello`; ordinary Telegram messages without a reply or this command are ignored. Both methods use vPilot's private-message API and never transmit on a radio frequency. Cyrillic text is supported.
+
+**Network connection controls**
+
+When Telegram is the active driver, the bot displays a persistent keyboard for controlling your vPilot network connection:
+
+- Select **CONNECT** to start a connection. Send the requested details as a new message (not as a reply) in the format `<callsign> <aircraft type> [SELCAL]`. The SELCAL code is optional. For example, `ABC123 C172` or `ABC123 C172 AB-CD`.
+- To connect as an observer, select **CONNECT**, then enable **Observer mode** in the connection menu before sending the details. vPilot uses its observer-connection API; the callsign is used for the observer connection, while the aircraft type and SELCAL code are used only for a normal connection.
+- After connecting, select **DISCONNECT** to leave the network. The keyboard updates when vPilot reports a connection or disconnection.
+
 </details>
 
 <details>
